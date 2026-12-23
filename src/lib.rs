@@ -901,6 +901,13 @@ pub fn upload(ctx: &Context, opts: &UploadOptions, mut log: impl FnMut(String)) 
             Some(id) => format!("Would replace playlist {id} with {summary}\n"),
             None => format!("Would create {summary}\n"),
         };
+        if opts.replace.is_some() {
+            text.push_str("Details and a cover not given here stay as they are.\n");
+            let removed = opts.metadata.removals();
+            if !removed.is_empty() {
+                text.push_str(&format!("Removes: {}\n", removed.join(", ")));
+            }
+        }
         if let Some(c) = &plan.cover {
             text.push_str(&format!("Cover: {}\n", c.display()));
         }

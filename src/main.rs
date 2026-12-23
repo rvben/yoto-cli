@@ -65,7 +65,7 @@ enum Command {
         /// Cover image (JPEG or PNG) instead of the detected one.
         #[arg(long, conflicts_with = "no_cover")]
         cover: Option<PathBuf>,
-        /// Do not upload a cover.
+        /// Do not upload a cover (--replace then keeps the existing one).
         #[arg(long)]
         no_cover: bool,
         /// icons.json assigning icons by chapter number (default: icons.json beside the audio or in the book folder).
@@ -77,7 +77,8 @@ enum Command {
         /// Ignore any icons.json.
         #[arg(long)]
         no_icons: bool,
-        /// Replace the content of this existing playlist instead of creating a new one.
+        /// Replace the title and audio of this existing playlist, keeping its
+        /// cover and details, instead of creating a new one.
         #[arg(long, value_name = "CARD_ID")]
         replace: Option<String>,
         #[command(flatten)]

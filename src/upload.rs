@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value, json};
 
 use crate::api::{Client, Transcoded};
+use crate::edit;
 use crate::error::{Error, Result};
 use crate::icons::{Icon, ImageInfo};
 use crate::metadata::Metadata;
@@ -53,6 +54,12 @@ pub fn run(
     mut log: impl FnMut(String),
 ) -> Result<Value> {
     validate_concurrency(opts.concurrency)?;
+    if let Some(id) = &opts.replace {
+        // Fail before uploading anything if the playlist cannot be read or
+        // cannot take these details.
+        let outline = json!({"content": {"chapters": vec![Value::Null; plan.chapters.len()]}});
+        edit::replacement(&client.get_content(id)?, &outline, &opts.metadata)?;
+    }
     let cover_url = match (&plan.cover, opts.upload_cover) {
         (Some(path), true) => {
             let bytes = std::fs::read(path).map_err(|e| {
@@ -96,6 +103,8 @@ pub fn run(
     }
     match &opts.replace {
         Some(id) => {
+            // Read again, so details changed during the upload are kept.
+            body = edit::replacement(&client.get_content(id)?, &body, &opts.metadata)?;
             body["cardId"] = json!(id);
             log(format!("replacing playlist {id} with {:?}", plan.title));
         }

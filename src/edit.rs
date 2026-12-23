@@ -22,8 +22,8 @@ const KEPT_FIELDS: &[&str] = &[
     "slug",
 ];
 
-/// A copy of `card` holding only what is sent back.
-pub fn editable(card: &Value) -> Result<Value> {
+/// The fields of `card` that are sent back.
+fn sent_back(card: &Value) -> Result<Value> {
     let Value::Object(fields) = card else {
         return Err(Error::Api {
             status: 200,
@@ -35,7 +35,13 @@ pub fn editable(card: &Value) -> Result<Value> {
         .filter(|(k, _)| KEPT_FIELDS.contains(&k.as_str()))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    let card = Value::Object(kept);
+    Ok(Value::Object(kept))
+}
+
+/// A copy of `card` holding only what is sent back, checked to be safe to
+/// send back with its chapters.
+pub fn editable(card: &Value) -> Result<Value> {
+    let card = sent_back(card)?;
     let Some(chapters) = card.pointer("/content/chapters").and_then(Value::as_array) else {
         return Err(Error::Api {
             status: 200,
@@ -66,6 +72,32 @@ pub fn editable(card: &Value) -> Result<Value> {
         }
     }
     Ok(card)
+}
+
+/// `card` with its title and audio replaced by those of `upload`, a newly
+/// built `POST /content` body. The playlist's details stay as they are unless
+/// `meta` changes them, and its cover stays unless `upload` brings one.
+pub fn replacement(card: &Value, upload: &Value, meta: &Metadata) -> Result<Value> {
+    let mut out = sent_back(card)?;
+    let chapters = &upload["content"]["chapters"];
+    // Shuffle groups name chapters by position: trim them to the new count.
+    let positions: Vec<usize> = (0..chapters.as_array().map_or(0, Vec::len)).collect();
+    let shuffle = shuffle_after(&out, &positions)?;
+    out["title"] = upload["title"].clone();
+    for field in ["content", "metadata"] {
+        if !out.get(field).is_some_and(Value::is_object) {
+            out[field] = json!({});
+        }
+    }
+    out["content"]["chapters"] = chapters.clone();
+    set_shuffle(&mut out, shuffle);
+    for field in ["media", "cover"] {
+        if let Some(value) = upload["metadata"].get(field) {
+            out["metadata"][field] = value.clone();
+        }
+    }
+    apply_metadata(&mut out, meta)?;
+    Ok(out)
 }
 
 fn chapters(card: &mut Value) -> &mut Vec<Value> {

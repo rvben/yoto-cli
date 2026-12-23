@@ -55,7 +55,8 @@ file-name order, with numbers compared by value (`2` before `10`) and without
 regard to case, and a numeric prefix such as `01 - ` is dropped from the title. Each subfolder becomes one chapter of the
 audio in it; folders nested deeper are listed as ignored in the dry run. A
 `cover.jpg` or `cover.png` in the folder (or its parent) becomes the cover;
-`--cover FILE` picks another and `--no-cover` sends none. The title defaults to
+`--cover FILE` picks another and `--no-cover` sends none (with `--replace`, the
+playlist keeps the cover it has). The title defaults to
 the folder name (`--title` overrides it).
 
 ```sh
@@ -114,6 +115,11 @@ card linked to it, replace it in place:
 yoto-cli content list
 yoto-cli upload --yes --replace <CARD_ID> "Boer Boris/Kaart"
 ```
+
+The title, chapters, tracks and icons then come from the folder. The author,
+narrator, description, category, ages and language stay as they are unless a
+flag changes them; `""` removes a text detail, as in `--description ""`. The
+cover is replaced when the folder or `--cover` provides one and stays otherwise.
 
 ### Chapter icons
 

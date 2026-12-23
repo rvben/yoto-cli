@@ -33,6 +33,11 @@ pub struct State {
     created: usize,
     /// A title given to a card elsewhere while audio is being uploaded.
     pub rename_during_upload: Option<(String, String)>,
+    /// A description given to a card elsewhere while audio is being uploaded.
+    pub describe_during_upload: Option<(String, String)>,
+    /// How many more cards can be read before reading one is refused.
+    pub reads_allowed: Option<usize>,
+    covers: usize,
     unknown: Vec<String>,
 }
 
@@ -93,6 +98,11 @@ impl Twin {
         self.state.lock().unwrap()
     }
 
+    /// How many audio files have been uploaded.
+    pub fn uploaded_audio(&self) -> usize {
+        self.state().audio.len()
+    }
+
     pub fn seed(&self, card: Value) {
         self.state().cards.push(card);
     }
@@ -107,10 +117,14 @@ impl Twin {
     }
 
     fn run(&self, args: &[&str]) -> (i32, String, String) {
+        self.run_as("json", args)
+    }
+
+    fn run_as(&self, output: &str, args: &[&str]) -> (i32, String, String) {
         let url = self.server.url();
         let out = Command::new(env!("CARGO_BIN_EXE_yoto-cli"))
             .args(args)
-            .args(["-o", "json"])
+            .args(["-o", output])
             .current_dir(self.tmp.path())
             .env("HOME", self.tmp.path())
             .env("YOTO_CLI_API_URL", &url)
@@ -136,6 +150,13 @@ impl Twin {
         let (code, stdout, stderr) = self.run(args);
         assert_eq!(code, 0, "{args:?}: {stderr}");
         serde_json::from_str(&stdout).unwrap()
+    }
+
+    /// The human-readable output of a command that must succeed.
+    pub fn text(&self, args: &[&str]) -> String {
+        let (code, stdout, stderr) = self.run_as("text", args);
+        assert_eq!(code, 0, "{args:?}: {stderr}");
+        stdout
     }
 
     /// Run a command that must fail; returns the error kind.
@@ -206,10 +227,17 @@ fn handle(state: &mut State, base: &str, req: &Request) -> (usize, Value) {
                 .collect();
             (200, json!({"cards": cards}))
         }
-        ("GET", ["content", id]) => match state.cards.iter().find(|c| c["cardId"] == *id) {
-            Some(card) => (200, json!({"card": card})),
-            None => not_found(),
-        },
+        ("GET", ["content", id]) => {
+            match state.reads_allowed.as_mut() {
+                Some(0) => return (403, json!({"error": {"message": "read refused"}})),
+                Some(left) => *left -= 1,
+                None => {}
+            }
+            match state.cards.iter().find(|c| c["cardId"] == *id) {
+                Some(card) => (200, json!({"card": card})),
+                None => not_found(),
+            }
+        }
         ("DELETE", ["content", id]) => {
             let before = state.cards.len();
             state.cards.retain(|c| c["cardId"] != *id);
@@ -244,6 +272,10 @@ fn handle(state: &mut State, base: &str, req: &Request) -> (usize, Value) {
                 let card = state.cards.iter_mut().find(|c| c["cardId"] == id.as_str());
                 card.expect("card to rename")["title"] = json!(title);
             }
+            if let Some((id, text)) = state.describe_during_upload.take() {
+                let card = state.cards.iter_mut().find(|c| c["cardId"] == id.as_str());
+                card.expect("card to describe")["metadata"]["description"] = json!(text);
+            }
             let sha = query(req, "sha256").expect("sha256");
             let url = (!state.audio.contains_key(&sha)).then(|| format!("{base}/put/{sha}"));
             (200, json!({"upload": {"uploadId": sha, "uploadUrl": url}}))
@@ -256,6 +288,11 @@ fn handle(state: &mut State, base: &str, req: &Request) -> (usize, Value) {
             ),
             None => not_found(),
         },
+        ("POST", ["media", "coverImage", "user", "me", "upload"]) => {
+            state.covers += 1;
+            let url = format!("https://cdn.example.com/upload{}.png", state.covers);
+            (200, json!({"coverImage": {"mediaUrl": url}}))
+        }
         _ => {
             state.unknown.push(format!("{method} {path}"));
             (501, json!({}))

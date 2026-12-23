@@ -8,6 +8,7 @@ use twin::{OWNER, SERVER_TIME, Twin};
 
 const DEFAULT_ICON: &str = "yoto:#aUm9i3ex3qqAMYBv-i-O-pYMKuMJGICtR3Vhf289u2Q";
 const ICON: &str = "yoto:#7Wt--qhx9t7PCSC8WBmGKJvlG53Z1uk7bN1dE9wGWJ0";
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 fn track(key: &str, title: &str, label: &str) -> Value {
     json!({
@@ -269,4 +270,198 @@ fn a_playlist_can_be_uploaded_replaced_and_deleted() {
     let mut left = others.clone();
     left.push(playlist());
     assert_eq!(twin.state().cards, left);
+}
+
+/// The playlist under test with every detail set, and fields this CLI does not
+/// model.
+fn detailed() -> Value {
+    let mut card = playlist();
+    card["content"]["future_setting"] = json!({"on": true});
+    let meta = &mut card["metadata"];
+    meta["narrators"] = json!(["Ruben"]);
+    meta["description"] = json!("Over een boer");
+    meta["minAge"] = json!(3);
+    meta["maxAge"] = json!(8);
+    meta["languages"] = json!(["nl"]);
+    meta["future_field"] = json!({"nested": [1, 2]});
+    card
+}
+
+fn replacing() -> (Twin, String) {
+    let twin = Twin::start();
+    twin.seed(detailed());
+    let dir = twin.folder("Nieuw", &[("01 - c.mp3", "ccc"), ("02 - d.mp3", "d")]);
+    (twin, dir)
+}
+
+/// Everything but the title, the chapters and the audio totals is what it was.
+fn assert_details_kept(card: &Value, expected: &Value) {
+    let mut card = card.clone();
+    let titles: Vec<&str> = card["content"]["chapters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["c", "d"]);
+    // 5 bytes of ID3 header each, "ccc" and "d", 30 seconds as transcoded.
+    assert_eq!(
+        card["metadata"]["media"],
+        json!({"duration": 60.0, "fileSize": 14, "readableFileSize": 0.0})
+    );
+    assert_eq!(card["title"], "Nieuw");
+    let mut expected = saved(expected);
+    for c in [&mut card, &mut expected] {
+        c["title"] = Value::Null;
+        c["content"]["chapters"] = Value::Null;
+        c["metadata"]["media"] = Value::Null;
+    }
+    assert_eq!(card, expected);
+}
+
+#[test]
+fn replacing_keeps_the_details_and_the_cover() {
+    for no_cover in [false, true] {
+        let (twin, dir) = replacing();
+        let mut args = vec!["upload", &dir, "--replace", "abc12", "--yes"];
+        if no_cover {
+            std::fs::write(std::path::Path::new(&dir).join("cover.png"), PNG).unwrap();
+            args.push("--no-cover");
+        }
+
+        let out = twin.ok(&args);
+
+        assert_eq!(out["cover"], false);
+        assert_details_kept(&twin.card("abc12"), &detailed());
+    }
+}
+
+#[test]
+fn replacing_applies_the_given_flags_and_removes_on_empty() {
+    let (twin, dir) = replacing();
+
+    twin.ok(&[
+        "upload",
+        &dir,
+        "--replace",
+        "abc12",
+        "--author",
+        "Ann",
+        "--read-by",
+        "",
+        "--description",
+        "",
+        "--max-age",
+        "9",
+        "--yes",
+    ]);
+
+    let mut expected = detailed();
+    let meta = expected["metadata"].as_object_mut().unwrap();
+    meta.insert("author".into(), json!("Ann"));
+    meta.insert("authors".into(), json!(["Ann"]));
+    meta.insert("narrators".into(), json!([]));
+    meta.insert("maxAge".into(), json!(9));
+    meta.remove("description");
+    assert_details_kept(&twin.card("abc12"), &expected);
+}
+
+#[test]
+fn a_new_cover_replaces_the_old_one() {
+    let (twin, dir) = replacing();
+    std::fs::write(std::path::Path::new(&dir).join("cover.png"), PNG).unwrap();
+
+    let out = twin.ok(&["upload", &dir, "--replace", "abc12", "--yes"]);
+
+    assert_eq!(out["cover"], true);
+    let mut expected = detailed();
+    expected["metadata"]["cover"] = json!({"imageL": "https://cdn.example.com/upload1.png"});
+    assert_details_kept(&twin.card("abc12"), &expected);
+}
+
+#[test]
+fn a_detail_changed_elsewhere_during_a_replace_is_kept() {
+    let (twin, dir) = replacing();
+    twin.state().describe_during_upload = Some(("abc12".into(), "Elders".into()));
+
+    twin.ok(&["upload", &dir, "--replace", "abc12", "--yes"]);
+
+    let mut expected = detailed();
+    expected["metadata"]["description"] = json!("Elders");
+    assert_details_kept(&twin.card("abc12"), &expected);
+}
+
+#[test]
+fn nothing_is_written_when_the_playlist_cannot_be_read() {
+    // Refused before the upload, and again when read back before saving.
+    for (reads, uploaded) in [(0, 0), (1, 2)] {
+        let (twin, dir) = replacing();
+        twin.state().reads_allowed = Some(reads);
+
+        twin.fails(&["upload", &dir, "--replace", "abc12", "--yes"]);
+
+        assert_eq!(twin.uploaded_audio(), uploaded, "reads allowed: {reads}");
+        assert_eq!(twin.card("abc12"), detailed(), "reads allowed: {reads}");
+    }
+}
+
+#[test]
+fn an_age_conflicting_with_the_kept_one_stops_the_replace_before_uploading() {
+    let (twin, dir) = replacing();
+
+    assert_eq!(
+        twin.fails(&[
+            "upload",
+            &dir,
+            "--replace",
+            "abc12",
+            "--min-age",
+            "9",
+            "--yes"
+        ]),
+        "invalid_input"
+    );
+
+    assert_eq!(twin.uploaded_audio(), 0);
+    assert_eq!(twin.card("abc12"), detailed());
+}
+
+#[test]
+fn replacing_with_fewer_chapters_trims_the_shuffle_groups() {
+    let (twin, dir) = replacing();
+    let mut card = detailed();
+    card["content"]["config"]["shuffle"] = json!([
+        {"start": 1, "end": 3, "limit": 3},
+        {"start": 2, "end": 3, "limit": 2},
+    ]);
+    twin.state().cards[0] = card;
+
+    twin.ok(&["upload", &dir, "--replace", "abc12", "--yes"]);
+
+    assert_eq!(
+        twin.card("abc12")["content"]["config"]["shuffle"],
+        json!([{"start": 1, "end": 1, "limit": 1}])
+    );
+}
+
+#[test]
+fn the_replace_dry_run_says_what_stays_and_what_goes() {
+    let (twin, dir) = replacing();
+
+    let text = twin.text(&[
+        "upload",
+        &dir,
+        "--replace",
+        "abc12",
+        "--description",
+        "",
+        "--dry-run",
+    ]);
+
+    assert!(
+        text.contains("Details and a cover not given here stay as they are."),
+        "{text}"
+    );
+    assert!(text.contains("Removes: description"), "{text}");
+    assert_eq!(twin.card("abc12"), detailed());
 }
