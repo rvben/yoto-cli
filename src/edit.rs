@@ -76,7 +76,8 @@ pub fn editable(card: &Value) -> Result<Value> {
 
 /// `card` with its title and audio replaced by those of `upload`, a newly
 /// built `POST /content` body. The playlist's details stay as they are unless
-/// `meta` changes them, and its cover stays unless `upload` brings one.
+/// `meta` changes them, and its cover stays unless `upload` brings one or `meta`
+/// removes it.
 pub fn replacement(card: &Value, upload: &Value, meta: &Metadata) -> Result<Value> {
     let mut out = sent_back(card)?;
     let chapters = &upload["content"]["chapters"];

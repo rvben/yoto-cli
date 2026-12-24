@@ -63,6 +63,8 @@ pub struct Metadata {
     pub max_age: Option<u8>,
     /// A BCP 47 tag such as `nl` or `en-GB`.
     pub language: Option<String>,
+    /// Remove the cover image. A new one is uploaded, not set here.
+    pub remove_cover: bool,
 }
 
 impl Metadata {
@@ -158,6 +160,9 @@ impl Metadata {
                 metadata.insert("languages".into(), json!([l]));
             }
         }
+        if self.remove_cover {
+            metadata.remove("cover");
+        }
         let age = |field: &str| metadata.get(field).and_then(Value::as_u64);
         if let (Some(min), Some(max)) = (age("minAge"), age("maxAge"))
             && min > max
@@ -178,6 +183,7 @@ impl Metadata {
             ("narrators", people(&self.narrators)),
             ("description", text(&self.description)),
             ("languages", text(&self.language)),
+            ("cover", self.remove_cover),
         ]
         .into_iter()
         .filter_map(|(field, removed)| removed.then_some(field))

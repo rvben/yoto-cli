@@ -380,6 +380,54 @@ fn a_new_cover_replaces_the_old_one() {
 }
 
 #[test]
+fn remove_cover_removes_only_the_cover_and_sends_no_new_one() {
+    let mut expected = detailed();
+    expected["metadata"]
+        .as_object_mut()
+        .unwrap()
+        .remove("cover");
+
+    let (twin, dir) = replacing();
+    std::fs::write(std::path::Path::new(&dir).join("cover.png"), PNG).unwrap();
+    let args = ["upload", &dir, "--replace", "abc12", "--remove-cover"];
+
+    let text = twin.text(&[&args[..], &["--dry-run"]].concat());
+    assert!(
+        text.contains("not given or removed here stay as they are.\nRemoves: cover\n"),
+        "{text}"
+    );
+    assert!(!text.contains("cover.png"), "{text}");
+    assert_eq!(twin.card("abc12"), detailed());
+
+    let out = twin.ok(&[&args[..], &["--yes"]].concat());
+    assert_eq!(out["cover"], false);
+    assert_details_kept(&twin.card("abc12"), &expected);
+
+    let twin = Twin::start();
+    twin.seed(detailed());
+    let edit = ["content", "edit", "abc12", "--remove-cover"];
+    let out = twin.ok(&[&edit[..], &["--yes"]].concat());
+    assert_eq!(out["changed"], true);
+    assert_eq!(twin.card("abc12"), saved(&expected));
+    // There is nothing left to remove, so nothing needs confirming.
+    assert_eq!(twin.ok(&edit)["changed"], false);
+}
+
+#[test]
+fn remove_cover_needs_a_playlist_to_replace_and_no_other_cover_choice() {
+    let (twin, dir) = replacing();
+    for extra in [
+        &["--yes"][..],
+        &["--replace", "abc12", "--no-cover", "--yes"],
+        &["--replace", "abc12", "--cover", "c.png", "--yes"],
+    ] {
+        let args = [&["upload", &dir, "--remove-cover"][..], extra].concat();
+        assert_eq!(twin.fails(&args), "usage", "{extra:?}");
+    }
+    assert_eq!(twin.card("abc12"), detailed());
+}
+
+#[test]
 fn a_detail_changed_elsewhere_during_a_replace_is_kept() {
     let (twin, dir) = replacing();
     twin.state().describe_during_upload = Some(("abc12".into(), "Elders".into()));
@@ -459,7 +507,7 @@ fn the_replace_dry_run_says_what_stays_and_what_goes() {
     ]);
 
     assert!(
-        text.contains("Details and a cover not given here stay as they are."),
+        text.contains("Details and a cover not given or removed here stay as they are."),
         "{text}"
     );
     assert!(text.contains("Removes: description"), "{text}");

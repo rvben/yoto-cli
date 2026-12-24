@@ -425,7 +425,7 @@ pub fn content_edit(
         Change::Details { title, metadata } => {
             if title.is_none() && metadata.is_empty() {
                 return Err(Error::usage(
-                    "nothing to change; give --title or a detail such as --author",
+                    "nothing to change; give --title, --remove-cover or a detail such as --author",
                 ));
             }
             metadata.validate()?;
@@ -902,7 +902,7 @@ pub fn upload(ctx: &Context, opts: &UploadOptions, mut log: impl FnMut(String)) 
             None => format!("Would create {summary}\n"),
         };
         if opts.replace.is_some() {
-            text.push_str("Details and a cover not given here stay as they are.\n");
+            text.push_str("Details and a cover not given or removed here stay as they are.\n");
             let removed = opts.metadata.removals();
             if !removed.is_empty() {
                 text.push_str(&format!("Removes: {}\n", removed.join(", ")));

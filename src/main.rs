@@ -68,6 +68,9 @@ enum Command {
         /// Do not upload a cover (--replace then keeps the existing one).
         #[arg(long)]
         no_cover: bool,
+        /// Remove the cover of the playlist being replaced, and upload none.
+        #[arg(long, requires = "replace", conflicts_with_all = ["cover", "no_cover"])]
+        remove_cover: bool,
         /// icons.json assigning icons by chapter number (default: icons.json beside the audio or in the book folder).
         #[arg(long, value_name = "FILE", conflicts_with = "no_icons")]
         icons: Option<PathBuf>,
@@ -78,7 +81,8 @@ enum Command {
         #[arg(long)]
         no_icons: bool,
         /// Replace the title and audio of this existing playlist, keeping its
-        /// cover and details, instead of creating a new one.
+        /// cover and details unless given or removed here, instead of creating
+        /// a new one.
         #[arg(long, value_name = "CARD_ID")]
         replace: Option<String>,
         #[command(flatten)]
@@ -137,16 +141,17 @@ fn age_parser() -> clap::builder::RangedI64ValueParser<u8> {
     clap::value_parser!(u8).range(..=i64::from(yoto_cli::metadata::MAX_AGE))
 }
 
-impl From<MetadataArgs> for yoto_cli::metadata::Metadata {
-    fn from(a: MetadataArgs) -> Self {
+impl MetadataArgs {
+    fn into_metadata(self, remove_cover: bool) -> yoto_cli::metadata::Metadata {
         yoto_cli::metadata::Metadata {
-            authors: (!a.author.is_empty()).then_some(a.author),
-            narrators: (!a.read_by.is_empty()).then_some(a.read_by),
-            description: a.description,
-            category: a.category,
-            min_age: a.min_age,
-            max_age: a.max_age,
-            language: a.language,
+            authors: (!self.author.is_empty()).then_some(self.author),
+            narrators: (!self.read_by.is_empty()).then_some(self.read_by),
+            description: self.description,
+            category: self.category,
+            min_age: self.min_age,
+            max_age: self.max_age,
+            language: self.language,
+            remove_cover,
         }
     }
 }
@@ -201,6 +206,9 @@ enum ContentCommand {
         /// New playlist title.
         #[arg(long)]
         title: Option<String>,
+        /// Remove the cover image.
+        #[arg(long)]
+        remove_cover: bool,
         #[command(flatten)]
         metadata: Box<MetadataArgs>,
         #[command(flatten)]
@@ -405,10 +413,11 @@ fn dispatch(ctx: &Context, command: Command) -> yoto_cli::Result<yoto_cli::Outpu
         Command::Content(ContentCommand::Edit {
             card_id,
             title,
+            remove_cover,
             metadata,
             confirm,
         }) => {
-            let metadata = (*metadata).into();
+            let metadata = (*metadata).into_metadata(remove_cover);
             yoto_cli::content_edit(
                 ctx,
                 &card_id,
@@ -507,6 +516,7 @@ fn dispatch(ctx: &Context, command: Command) -> yoto_cli::Result<yoto_cli::Outpu
             title,
             cover,
             no_cover,
+            remove_cover,
             icons,
             icon,
             no_icons,
@@ -536,12 +546,13 @@ fn dispatch(ctx: &Context, command: Command) -> yoto_cli::Result<yoto_cli::Outpu
                     source,
                     title,
                     cover,
-                    no_cover,
+                    // Removing the old cover also sends no new one.
+                    no_cover: no_cover || remove_cover,
                     icons,
                     icon,
                     no_icons,
                     replace,
-                    metadata: (*metadata).into(),
+                    metadata: (*metadata).into_metadata(remove_cover),
                     dry_run,
                     yes,
                     transcode_timeout: Duration::from_secs(transcode_timeout),

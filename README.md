@@ -56,7 +56,7 @@ regard to case, and a numeric prefix such as `01 - ` is dropped from the title. 
 audio in it; folders nested deeper are listed as ignored in the dry run. A
 `cover.jpg` or `cover.png` in the folder (or its parent) becomes the cover;
 `--cover FILE` picks another and `--no-cover` sends none (with `--replace`, the
-playlist keeps the cover it has). The title defaults to
+playlist keeps the cover it has; `--remove-cover` takes it away). The title defaults to
 the folder name (`--title` overrides it).
 
 ```sh
@@ -119,7 +119,8 @@ yoto-cli upload --yes --replace <CARD_ID> "Boer Boris/Kaart"
 The title, chapters, tracks and icons then come from the folder. The author,
 narrator, description, category, ages and language stay as they are unless a
 flag changes them; `""` removes a text detail, as in `--description ""`. The
-cover is replaced when the folder or `--cover` provides one and stays otherwise.
+cover is replaced when the folder or `--cover` provides one and stays otherwise;
+`--remove-cover` removes it, also when the folder has one.
 
 ### Chapter icons
 
@@ -178,6 +179,7 @@ the result first.
 
 ```sh
 yoto-cli content edit <CARD_ID> --title "Boer Boris" --author "Ted van Lieshout" --yes
+yoto-cli content edit <CARD_ID> --remove-cover --yes
 yoto-cli content append <CARD_ID> ./Boer\ Boris/Kaart\ 2 --yes   # new chapters at the end
 yoto-cli content chapter rename <CARD_ID> 3 "Het einde" --yes
 yoto-cli content chapter move <CARD_ID> 5 1 --yes                 # chapter 5 becomes chapter 1

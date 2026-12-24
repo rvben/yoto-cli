@@ -196,7 +196,7 @@ pub fn contract() -> Value {
             },
             {
                 "name": "content edit",
-                "description": "Change a playlist's title (--title) or its details (--author, --read-by, --description, --category, --min-age, --max-age, --language; \"\" removes a text detail). The playlist is fetched, changed and saved under the same card ID, so cards linked to it keep working and its chapters are untouched. Needs at least one change; a change that leaves the playlist as it was saves nothing (changed false). Needs --yes unless --dry-run. Fails with not_found unless the playlist is one of yours.",
+                "description": "Change a playlist's title (--title) or its details (--author, --read-by, --description, --category, --min-age, --max-age, --language; \"\" removes a text detail), or remove its cover (--remove-cover). The playlist is fetched, changed and saved under the same card ID, so cards linked to it keep working and its chapters are untouched. Needs at least one change; a change that leaves the playlist as it was saves nothing (changed false). Needs --yes unless --dry-run. Fails with not_found unless the playlist is one of yours.",
                 "effects": "idempotent",
                 "mutating": true,
                 "cardinality": "single",
@@ -205,6 +205,7 @@ pub fn contract() -> Value {
                 "args": with_metadata_args(json!([
                     {"name": "card_id", "type": "string", "required": true, "description": "Card ID from `content list`."},
                     {"name": "--title", "type": "string", "description": "New playlist title, 1 to 140 characters."},
+                    {"name": "--remove-cover", "type": "boolean", "default": false, "description": "Remove the cover image."},
                     {"name": "--dry-run", "type": "boolean", "default": false, "description": "Show the result without saving."},
                     {"name": "--yes", "type": "boolean", "default": false, "description": "Confirm the change."}
                 ])),
@@ -312,7 +313,7 @@ pub fn contract() -> Value {
             },
             {
                 "name": "upload",
-                "description": "Create a new playlist from a folder of audio files (MP3, M4A/AAC, WAV, FLAC, Ogg/Opus/Vorbis; detected from the bytes, not the extension; AIFF is refused because Yoto cannot transcode it) in name order, or from one playlist of a manifest.json (titles, order, cover and SHA-256 checks from the manifest). In a folder, each audio file is one chapter and each subfolder is one chapter of the audio files in it; in a manifest, consecutive entries with the same `chapter` form one chapter, and an entry's `on_end` (stop or repeat) sets what the player does when that track ends. Checks the Yoto limits (100 tracks, 100 MB and 60 min per track, 500 MB per playlist) before sending anything. Files Yoto already has (same SHA-256) are not uploaded again, so a failed run can simply be repeated. Chapter icons come from an icons.json beside the audio or in the book folder: an object whose keys are chapter numbers (1-based) or \"default\" and whose values are an image path relative to the JSON (PNG, GIF or JPEG; a 16x16 RGBA PNG or GIF is kept pixel-exact, anything else is converted by Yoto) or a yoto:#<mediaId> from `icons list`; chapters without one get Yoto's default icon. Every run without --replace creates another playlist; --replace updates an existing one in place, so cards linked to it keep working, and is safe to repeat. The title, chapters, tracks, icons and audio totals then come from this upload; the playlist's cover and its other details (author, narrator, description, category, ages, language) stay as they are unless a new cover or a flag changes them (\"\" removes a text detail; a cover cannot be removed). Linking the playlist to a physical card is done in the Yoto app. Needs --yes unless --dry-run; progress goes to stderr.",
+                "description": "Create a new playlist from a folder of audio files (MP3, M4A/AAC, WAV, FLAC, Ogg/Opus/Vorbis; detected from the bytes, not the extension; AIFF is refused because Yoto cannot transcode it) in name order, or from one playlist of a manifest.json (titles, order, cover and SHA-256 checks from the manifest). In a folder, each audio file is one chapter and each subfolder is one chapter of the audio files in it; in a manifest, consecutive entries with the same `chapter` form one chapter, and an entry's `on_end` (stop or repeat) sets what the player does when that track ends. Checks the Yoto limits (100 tracks, 100 MB and 60 min per track, 500 MB per playlist) before sending anything. Files Yoto already has (same SHA-256) are not uploaded again, so a failed run can simply be repeated. Chapter icons come from an icons.json beside the audio or in the book folder: an object whose keys are chapter numbers (1-based) or \"default\" and whose values are an image path relative to the JSON (PNG, GIF or JPEG; a 16x16 RGBA PNG or GIF is kept pixel-exact, anything else is converted by Yoto) or a yoto:#<mediaId> from `icons list`; chapters without one get Yoto's default icon. Every run without --replace creates another playlist; --replace updates an existing one in place, so cards linked to it keep working, and is safe to repeat. The title, chapters, tracks, icons and audio totals then come from this upload; the playlist's cover and its other details (author, narrator, description, category, ages, language) stay as they are unless a new cover or a flag changes them (\"\" removes a text detail and --remove-cover the cover). Linking the playlist to a physical card is done in the Yoto app. Needs --yes unless --dry-run; progress goes to stderr.",
                 "effects": "non_idempotent",
                 "mutating": true,
                 "cardinality": "single",
@@ -326,10 +327,11 @@ pub fn contract() -> Value {
                     {"name": "--title", "type": "string", "description": "Playlist title, 1 to 140 characters."},
                     {"name": "--cover", "type": "path", "description": "JPEG or PNG cover instead of the detected cover.jpg/cover.png."},
                     {"name": "--no-cover", "type": "boolean", "default": false, "description": "Upload no cover; with --replace the playlist keeps the one it has."},
+                    {"name": "--remove-cover", "type": "boolean", "default": false, "description": "With --replace: remove the playlist's cover and upload none, also when the folder has one. Mutually exclusive with --cover and --no-cover."},
                     {"name": "--icons", "type": "path", "description": "icons.json to use instead of the detected one."},
                     {"name": "--icon", "type": "string", "description": "Icon for every chapter the icons.json does not name: an image path or yoto:#<mediaId>."},
                     {"name": "--no-icons", "type": "boolean", "default": false, "description": "Ignore any icons.json."},
-                    {"name": "--replace", "type": "string", "description": "Card ID of your playlist whose title and audio to replace, keeping its cover and details, instead of creating a new one."},
+                    {"name": "--replace", "type": "string", "description": "Card ID of your playlist whose title and audio to replace, keeping its cover and details unless they are given or removed, instead of creating a new one."},
                     {"name": "--dry-run", "type": "boolean", "default": false, "description": "Check files, hashes and limits and print the plan; no sign-in or network needed."},
                     {"name": "--yes", "type": "boolean", "default": false, "description": "Confirm creating the playlist."},
                     {"name": "--concurrency", "type": "integer", "default": 3, "description": "Tracks uploading or transcoding at once, from 1 to 8. Use 1 for serial uploads. Playback order is preserved."},
@@ -344,7 +346,7 @@ pub fn contract() -> Value {
                     {"name": "reused", "type": "integer", "description": "Tracks Yoto already had. Absent with --dry-run."},
                     {"name": "duration_seconds", "type": "number", "nullable": true},
                     {"name": "bytes", "type": "integer"},
-                    {"name": "cover", "type": "boolean", "description": "Whether a cover was uploaded. With --replace, false leaves the playlist's cover as it was. Absent with --dry-run."},
+                    {"name": "cover", "type": "boolean", "description": "Whether a cover was uploaded. With --replace, false leaves the playlist's cover as it was unless --remove-cover removed it. Absent with --dry-run."},
                     {"name": "cover_file", "type": "string", "nullable": true, "description": "Only with --dry-run: the cover that would be uploaded."},
                     {"name": "custom_icons", "type": "integer", "description": "Distinct non-default icons used. Absent with --dry-run."},
                     {"name": "replaced", "type": "boolean", "description": "Whether an existing playlist was replaced. Absent with --dry-run."},
