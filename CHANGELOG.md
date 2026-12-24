@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.1](https://github.com/rvben/yoto-cli/compare/v0.2.0...v0.2.1) - 2026-12-24
+
+### Added
+
+- **upload**: add bounded parallel uploads and transcode progress ([8442426](https://github.com/rvben/yoto-cli/commit/84424260a93dfaa065b2c70f7b8e35e149e62c07))
+
+### Fixed
+
+- **upload**: keep a playlist's details and cover on --replace ([13b2613](https://github.com/rvben/yoto-cli/commit/13b26131fd346b95f5135c4dc1f46636eef57f66))
+- **deps**: remediate vulnerable dependencies with upd (#2) ([5c1aa69](https://github.com/rvben/yoto-cli/commit/5c1aa69b6bdcbce5aca7427d372c7bc928664f89))
+
 ## [0.2.0](https://github.com/rvben/yoto-cli/compare/v0.1.1...v0.2.0) - 2026-10-26
 
 ### Added
