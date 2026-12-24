@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.2.2](https://github.com/rvben/yoto-cli/compare/v0.2.1...v0.2.2) - 2026-12-25
+
+### Added
+
+- remove a playlist's cover with --remove-cover ([f54f72d](https://github.com/rvben/yoto-cli/commit/f54f72d03580ae5258eef7ff534149caf5a43642))
+
 ## [0.2.1](https://github.com/rvben/yoto-cli/compare/v0.2.0...v0.2.1) - 2026-12-24
 
 ### Added
