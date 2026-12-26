@@ -49,7 +49,7 @@ jobs:
           toolchain: 1.100.1  # upd: github-releases rust-lang/rust
       - uses: taiki-e/install-action@2b545d4fd42fdd72ed2a44eab8fedd1850e8f731 # nextest
         with:
-          tool: nextest
+          tool: nextest@0.9.152
       - name: Verify Cargo.lock is up to date
         run: cargo check --locked
       - name: Run tests
@@ -90,6 +90,7 @@ jobs:
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           target: ${{ matrix.target }}
+          maturin-version: v1.14.1
           args: --release --out dist
           manylinux: auto
 
@@ -147,8 +148,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: "0.14.0"
       - name: Build sdist
-        run: uvx maturin sdist --out dist
+        run: uvx maturin==1.14.1 sdist --out dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sdist
@@ -187,6 +190,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: "0.14.0"
       - name: Download wheels and sdist
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:

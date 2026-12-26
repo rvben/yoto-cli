@@ -37,7 +37,7 @@ jobs:
           toolchain: 1.100.1  # upd: github-releases rust-lang/rust
       - uses: taiki-e/install-action@2b545d4fd42fdd72ed2a44eab8fedd1850e8f731 # nextest
         with:
-          tool: nextest
+          tool: nextest@0.9.152
       - name: Run tests
         run: make test
 
